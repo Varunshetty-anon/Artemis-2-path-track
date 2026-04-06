@@ -1,5 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
+import { Line } from '@react-three/drei'
 import * as THREE from 'three'
 import { getTrajectoryPoints } from '../services/telemetry'
 
@@ -11,7 +12,7 @@ export default function TrajectoryPath({ currentProgress }: TrajectoryPathProps)
   const glowRef = useRef<THREE.Mesh>(null)
   const time = useRef(0)
 
-  const { curve, lineObj } = useMemo(() => {
+  const { curve, points, colors } = useMemo(() => {
     const trajectoryPoints = getTrajectoryPoints()
     const pts = trajectoryPoints.map(
       (p) => new THREE.Vector3(p.x, p.y, p.z)
@@ -20,47 +21,39 @@ export default function TrajectoryPath({ currentProgress }: TrajectoryPathProps)
 
     // Generate smooth points along curve
     const smoothPoints = crv.getPoints(600)
+    
+    // Array of points for React Three Drei Line: [[x, y, z], ...]
+    const pointsArray = smoothPoints.map(p => [p.x, p.y, p.z] as [number, number, number])
 
-    // Color gradient along path
-    const colorArray: number[] = []
-    for (let i = 0; i < smoothPoints.length; i++) {
-      const t = i / (smoothPoints.length - 1)
-      const earthColor = new THREE.Color(0.2, 0.45, 0.85)
-      const midColor = new THREE.Color(0.7, 0.75, 0.82)
-      const moonColor = new THREE.Color(0.5, 0.55, 0.6)
+    // Color gradient array
+    const colorArray: [number, number, number][] = []
+    
+    const earthColor = new THREE.Color('#3b82f6') // Bright blue
+    const midColor = new THREE.Color('#8b5cf6')   // Purple mid-way
+    const moonColor = new THREE.Color('#facc15')  // Yellow near moon
 
-      let color: THREE.Color
+    for (let i = 0; i < pointsArray.length; i++) {
+      const t = i / (pointsArray.length - 1)
+      let color = new THREE.Color()
+
       if (t < 0.45) {
-        color = earthColor.clone().lerp(midColor, t / 0.45)
+        color.lerpColors(earthColor, midColor, t / 0.45)
       } else if (t < 0.55) {
-        color = midColor.clone().lerp(moonColor, (t - 0.45) / 0.1)
+        color.lerpColors(midColor, moonColor, (t - 0.45) / 0.1)
       } else {
-        color = moonColor.clone().lerp(earthColor, (t - 0.55) / 0.45)
+        color.lerpColors(moonColor, earthColor, (t - 0.55) / 0.45)
       }
 
       // Dim future path, brighten past path
       const brightness = t <= currentProgress ? 1.0 : 0.2
-      colorArray.push(
+      colorArray.push([
         color.r * brightness,
         color.g * brightness,
         color.b * brightness
-      )
+      ])
     }
 
-    const geometry = new THREE.BufferGeometry().setFromPoints(smoothPoints)
-    geometry.setAttribute(
-      'color',
-      new THREE.Float32BufferAttribute(colorArray, 3)
-    )
-
-    const material = new THREE.LineBasicMaterial({
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.7,
-    })
-
-    const line = new THREE.Line(geometry, material)
-    return { curve: crv, lineObj: line }
+    return { curve: crv, points: pointsArray, colors: colorArray }
   }, [currentProgress])
 
   const currentPos = useMemo(() => {
@@ -73,30 +66,37 @@ export default function TrajectoryPath({ currentProgress }: TrajectoryPathProps)
     if (glowRef.current) {
       const pos = curve.getPoint(Math.min(Math.max(currentProgress, 0), 0.999))
       glowRef.current.position.copy(pos)
-      const scale = 0.15 + Math.sin(time.current * 3) * 0.05
+      const scale = 0.4 + Math.sin(time.current * 4) * 0.1
       glowRef.current.scale.setScalar(scale)
     }
   })
 
   return (
     <group>
-      {/* Trajectory line */}
-      <primitive object={lineObj} />
-
+      {/* Thick glowing active Line */}
+      <Line
+        points={points}
+        vertexColors={colors}
+        color="white"
+        lineWidth={3}
+        transparent
+        opacity={0.9}
+      />
+      
       {/* Glow sphere at current position */}
       <mesh ref={glowRef} position={currentPos}>
-        <sphereGeometry args={[1, 12, 12]} />
+        <sphereGeometry args={[1, 16, 16]} />
         <meshBasicMaterial
-          color="#5588dd"
+          color="#3b82f6"
           transparent
-          opacity={0.3}
+          opacity={0.4}
         />
       </mesh>
 
-      {/* Smaller bright core at current position */}
+      {/* Bright core at current position */}
       <mesh position={currentPos}>
-        <sphereGeometry args={[0.06, 8, 8]} />
-        <meshBasicMaterial color="#aaccff" />
+        <sphereGeometry args={[0.15, 12, 12]} />
+        <meshBasicMaterial color="#ffffff" />
       </mesh>
     </group>
   )

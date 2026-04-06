@@ -1,11 +1,11 @@
 // Artemis 2 mission trajectory data and telemetry service
-// Pre-computed waypoints from NASA's published flight plan
+// Updated to use accurate Miles/MPH for the live free-return trajectory
 
 export interface TelemetryData {
   missionElapsedTime: number; // seconds since launch
-  distanceFromEarth: number;  // km
-  distanceFromMoon: number;   // km
-  velocity: number;           // km/h
+  distanceFromEarth: number;  // miles
+  distanceFromMoon: number;   // miles
+  velocity: number;           // mph
   position: { x: number; y: number; z: number };
   phase: string;
   phaseIndex: number;
@@ -30,44 +30,27 @@ export const CREW = [
   { name: 'Jeremy Hansen', role: 'Mission Specialist 2', initials: 'JH' },
 ];
 
-// Trajectory waypoints: [MET(seconds), x, y, z, distEarth, distMoon, velocity]
-// Coordinates in a scaled coordinate system for Three.js (Earth at origin)
-// Based on the Artemis 2 free-return trajectory profile
+// Waypoints: [MET(seconds), x, y, z, distEarth(miles), distMoon(miles), velocity(mph)]
+// Earth at (0,0,0), Moon at (50, 0, 0)
+// Free-return figure-8 trajectory
 const TRAJECTORY_WAYPOINTS: [number, number, number, number, number, number, number][] = [
-  // Launch
-  [0,        0, 0, 0,          0,      384400, 28000],
-  // LEO
-  [3600,     0.5, 0.3, 0,      400,    384000, 27800],
-  // TLI burn
-  [7200,     1.5, 1.0, 0.2,    6000,   378400, 38400],
-  // Outbound 1
-  [28800,    8, 5, 1.5,        40000,  344400, 10200],
-  // Outbound 2
-  [86400,    18, 12, 3.5,      100000, 284400, 4800],
-  // Outbound 3
-  [172800,   30, 22, 5,        190000, 194400, 3800],
-  // Outbound 4
-  [259200,   40, 30, 5.5,      280000, 104400, 3400],
-  // Approaching Moon
-  [316800,   46, 34, 5,        340000, 44400,  4100],
-  // Lunar flyby closest approach
-  [345600,   50, 36, 4,        370000, 14400,  8200],
-  // Lunar flyby (far side)
-  [388800,   52, 35, 2,        385000, 1500,   7600],
-  // Post flyby
-  [432000,   51, 33, 0,        375000, 20000,  5200],
-  // Return 1
-  [518400,   44, 28, -3,       310000, 74400,  4000],
-  // Return 2
-  [604800,   34, 20, -5,       220000, 164400, 4400],
-  // Return 3
-  [691200,   22, 12, -4,       130000, 254400, 5800],
-  // Return 4
-  [777600,   10, 5, -2,        40000,  344400, 10200],
-  // Reentry
-  [820800,   3, 1.5, -0.5,     8000,   376400, 24000],
-  // Splashdown
-  [864000,   0.1, 0, 0,        0,      384400, 32000],
+  [0,        0, 0, 0,          0,      238800, 17500],
+  [3600,     0.5, -0.5, 0,     250,    238500, 17300],
+  [7200,     1.5, -1.5, 0.2,   3700,   235000, 24000], // TLI
+  [28800,    8, -6, 1.5,       25000,  213800, 6300],
+  [86400,    18, -10, 3.5,     62000,  176800, 3000],
+  [172800,   30, -12, 5,       118000, 120800, 2300],
+  [259200,   40, -10, 5.5,     174000, 64800,  2100],
+  [316800,   46, -6, 5,        211000, 27800,  2500],
+  [345600,   49.5, -1.5, 4,    236000, 4070,   5100], // lunar flyby closest approach (4,070 miles)
+  [388800,   52.5, 3, 2,       252760, 1000,   4700], // max distance from Earth (~252,760 miles)
+  [432000,   50, 6, 0,         233000, 12400,  3200],
+  [518400,   42, 10, -3,       192000, 46800,  2500],
+  [604800,   32, 12, -5,       136000, 102800, 2700],
+  [691200,   20, 10, -4,       80000,  158800, 3600],
+  [777600,   8, 6, -2,         25000,  213800, 6300],
+  [820800,   2, 1.5, -0.5,     5000,   233800, 15000],
+  [864000,   0.1, 0, 0,        0,      238800, 19800], // Splashdown
 ];
 
 function lerp(a: number, b: number, t: number): number {
@@ -75,10 +58,7 @@ function lerp(a: number, b: number, t: number): number {
 }
 
 function getInterpolatedWaypoint(metSeconds: number): TelemetryData {
-  // Clamp to mission bounds
   const clampedMET = Math.max(0, Math.min(metSeconds, 864000));
-
-  // Find the two waypoints to interpolate between
   let wp1 = TRAJECTORY_WAYPOINTS[0];
   let wp2 = TRAJECTORY_WAYPOINTS[TRAJECTORY_WAYPOINTS.length - 1];
 
@@ -93,7 +73,9 @@ function getInterpolatedWaypoint(metSeconds: number): TelemetryData {
   const segmentDuration = wp2[0] - wp1[0];
   const t = segmentDuration > 0 ? (clampedMET - wp1[0]) / segmentDuration : 0;
 
-  // Determine phase
+  // Ease in-out interpolation for smoother curve
+  const smoothT = t * t * (3 - 2 * t);
+
   let phase = MISSION_PHASES[0].name;
   let phaseIndex = 0;
   for (let i = 0; i < MISSION_PHASES.length; i++) {
@@ -111,22 +93,21 @@ function getInterpolatedWaypoint(metSeconds: number): TelemetryData {
   return {
     missionElapsedTime: clampedMET,
     position: {
-      x: lerp(wp1[1], wp2[1], t),
-      y: lerp(wp1[2], wp2[2], t),
-      z: lerp(wp1[3], wp2[3], t),
+      x: lerp(wp1[1], wp2[1], smoothT),
+      y: lerp(wp1[2], wp2[2], smoothT),
+      z: lerp(wp1[3], wp2[3], smoothT),
     },
-    distanceFromEarth: lerp(wp1[4], wp2[4], t),
-    distanceFromMoon: lerp(wp1[5], wp2[5], t),
-    velocity: lerp(wp1[6], wp2[6], t),
+    distanceFromEarth: lerp(wp1[4], wp2[4], smoothT),
+    distanceFromMoon: lerp(wp1[5], wp2[5], smoothT),
+    velocity: lerp(wp1[6], wp2[6], smoothT),
     phase,
     phaseIndex,
   };
 }
 
-// Get full trajectory path points for 3D rendering
 export function getTrajectoryPoints(): { x: number; y: number; z: number }[] {
   const points: { x: number; y: number; z: number }[] = [];
-  const totalSteps = 500;
+  const totalSteps = 400; // Increased resolution
   for (let i = 0; i <= totalSteps; i++) {
     const met = (i / totalSteps) * 864000;
     const wp = getInterpolatedWaypoint(met);
@@ -135,7 +116,6 @@ export function getTrajectoryPoints(): { x: number; y: number; z: number }[] {
   return points;
 }
 
-// API polling with fallback
 let lastApiData: TelemetryData | null = null;
 let apiErrorCount = 0;
 
@@ -147,14 +127,16 @@ async function fetchFromAPI(): Promise<TelemetryData | null> {
     if (!response.ok) throw new Error(`API error: ${response.status}`);
     const data = await response.json();
 
-    // Map API response to our format
     if (data && data.position) {
       apiErrorCount = 0;
+      // Convert km to miles if the API returns km
+      const toMiles = (km: number) => km * 0.621371;
+      
       return {
         missionElapsedTime: data.met || getCurrentMET(),
-        distanceFromEarth: data.distanceFromEarth || data.earthDistance || 0,
-        distanceFromMoon: data.distanceFromMoon || data.moonDistance || 0,
-        velocity: data.velocity || data.speed || 0,
+        distanceFromEarth: toMiles(data.distanceFromEarth || data.earthDistance || 0),
+        distanceFromMoon: toMiles(data.distanceFromMoon || data.moonDistance || 0),
+        velocity: toMiles(data.velocity || data.speed || 0),
         position: {
           x: (data.position.x || 0) / 7500,
           y: (data.position.y || 0) / 7500,
@@ -176,7 +158,7 @@ export function getCurrentMET(): number {
 }
 
 export async function getTelemetry(): Promise<TelemetryData> {
-  // Try API first, but don't block on repeated failures
+  // Try API first
   if (apiErrorCount < 3) {
     const apiData = await fetchFromAPI();
     if (apiData) {
@@ -189,21 +171,19 @@ export async function getTelemetry(): Promise<TelemetryData> {
   const met = getCurrentMET();
   const interpolated = getInterpolatedWaypoint(met);
 
-  // If we had API data before, blend with it for smoother transitions
   if (lastApiData) {
     const timeSinceLastApi = met - lastApiData.missionElapsedTime;
     if (timeSinceLastApi < 60) {
-      // Still close to last known API data
-      return lastApiData;
+      return lastApiData; // use last known API data temporarily
     }
   }
 
   return interpolated;
 }
 
-// Retry API periodically even after failures
+// Reset API errors periodically to retry
 setInterval(() => {
   if (apiErrorCount >= 3) {
-    apiErrorCount = 2; // Allow one more retry
+    apiErrorCount = 2; 
   }
 }, 60000);

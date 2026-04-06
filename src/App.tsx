@@ -1,42 +1,97 @@
-import { useState, useEffect, useCallback, Suspense } from 'react'
-import Navbar from './components/Navbar'
+import { useState, useEffect, useCallback, Suspense, useRef } from 'react'
 import SpaceScene from './components/SpaceScene'
-import TelemetryPanel from './components/TelemetryPanel'
 import LiveBroadcast from './components/LiveBroadcast'
 import ErrorBoundary from './components/ErrorBoundary'
-import { getTelemetry } from './services/telemetry'
+import { getTelemetry, getCurrentMET } from './services/telemetry'
 import type { TelemetryData } from './services/telemetry'
+
+// Helper for formatting
+function formatMET(seconds: number): string {
+  const days = Math.floor(seconds / 86400)
+  const hrs = Math.floor((seconds % 86400) / 3600)
+  const mins = Math.floor((seconds % 3600) / 60)
+  const secs = Math.floor(seconds % 60)
+  // Ensure exactly D:H:M format or similar to fit the screenshot. We'll show DD:HH:MM:SS
+  return `${String(days).padStart(2, '0')}:${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+}
+
+function formatNumber(num: number): string {
+  return Math.round(num).toLocaleString('en-US')
+}
+
+// Circular progress dial component
+function DashboardDial({ label, unit, value, progress, isTime = false }: { label: string, unit: string, value: string, progress: number, isTime?: boolean }) {
+  const radius = 38
+  const circumference = 2 * Math.PI * radius
+  const strokeDashoffset = circumference - progress * circumference
+
+  return (
+    <div className="flex flex-col items-center justify-start w-28">
+      {/* Dial Graphic */}
+      <div className="relative w-24 h-24 flex items-center justify-center">
+        <svg className="w-full h-full transform -rotate-90 pointer-events-none" viewBox="0 0 100 100">
+          {/* Background circle */}
+          <circle
+            cx="50"
+            cy="50"
+            r={radius}
+            fill="none"
+            stroke="hsla(0, 0%, 100%, 0.1)"
+            strokeWidth="2"
+          />
+          {/* Progress arc */}
+          <circle
+            cx="50"
+            cy="50"
+            r={radius}
+            fill="none"
+            stroke="hsla(190, 60%, 65%, 0.8)"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={strokeDashoffset}
+            className="transition-all duration-1000 ease-out"
+          />
+        </svg>
+        
+        {/* Value inside dial */}
+        <div className="absolute flex flex-col items-center justify-center text-center">
+          <span className={`text-[15px] font-medium tracking-wide string text-white ${isTime ? 'font-mono' : ''}`} style={{ textShadow: '0 0 8px rgba(255,255,255,0.4)' }}>
+            {value}
+          </span>
+          {unit && (
+            <span className="text-[9px] uppercase tracking-[0.15em] text-white/70 mt-0.5">
+              {unit}
+            </span>
+          )}
+        </div>
+      </div>
+      
+      {/* Dial Label */}
+      <span className="text-[9px] font-bold text-center uppercase tracking-[0.15em] text-white/90 leading-tight mt-3">
+        {label.split('\\n').map((line, i) => (
+          <span key={i} className="block">{line}</span>
+        ))}
+      </span>
+    </div>
+  )
+}
+
+
 
 // Loading component for 3D scene
 function SceneLoader() {
   return (
-    <div className="w-full h-full flex items-center justify-center" style={{ background: '#060810' }}>
-      <div className="flex flex-col items-center gap-4 animate-fade-in">
-        <div className="relative">
-          <div
-            className="w-12 h-12 rounded-full border-2"
-            style={{
-              borderColor: 'hsla(213, 60%, 50%, 0.2)',
-              borderTopColor: 'hsl(213, 60%, 50%)',
-              animation: 'orbit 1s linear infinite',
-            }}
-          />
-          <div className="absolute inset-0 flex items-center justify-center">
-            <div className="w-2 h-2 rounded-full" style={{ background: 'hsl(213, 60%, 50%)' }} />
-          </div>
-        </div>
-        <div className="flex flex-col items-center gap-1">
-          <span className="text-sm font-medium text-foreground">Loading Mission Data</span>
-          <span className="text-xs text-muted-foreground">Initializing 3D viewport...</span>
-        </div>
-      </div>
+    <div className="w-full h-full flex flex-col items-center justify-center" style={{ background: '#000' }}>
+      <div className="w-12 h-12 rounded-full border border-white/20 border-t-white/80 animate-spin mb-4" />
+      <span className="text-white/60 text-xs tracking-widest uppercase">Initializing Interface</span>
     </div>
   )
 }
 
 export default function App() {
   const [telemetry, setTelemetry] = useState<TelemetryData | null>(null)
-  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [met, setMet] = useState(getCurrentMET())
 
   const fetchTelemetry = useCallback(async () => {
     try {
@@ -47,126 +102,119 @@ export default function App() {
     }
   }, [])
 
-  // Initial fetch and polling
   useEffect(() => {
     fetchTelemetry()
     const interval = setInterval(fetchTelemetry, 10000)
     return () => clearInterval(interval)
   }, [fetchTelemetry])
 
+  useEffect(() => {
+    const interval = setInterval(() => setMet(getCurrentMET()), 1000)
+    return () => clearInterval(interval)
+  }, [])
+
+  // Calculate generic progress values for the dials (0 to 1)
+  // Distance from Earth max ~250k, Moon max ~250k
+  const earthProg = telemetry ? Math.min(telemetry.distanceFromEarth / 260000, 1) : 0
+  const moonProg = telemetry ? Math.min(telemetry.distanceFromMoon / 260000, 1) : 0
+  const velProg = telemetry ? Math.min(telemetry.velocity / 25000, 1) : 0
+  const metProg = Math.min(met / 864000, 1)
+
   return (
-    <div className="w-full h-full overflow-hidden relative" style={{ background: '#060810' }} id="app-root">
-      {/* Navbar */}
-      <Navbar />
-
-      {/* Main Content */}
-      <div className="w-full h-full pt-[52px] flex">
-        {/* Telemetry Sidebar */}
-        <div
-          className="flex-shrink-0 relative z-10"
-          style={{
-            width: sidebarOpen ? '300px' : '0px',
-            transition: 'width 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-            overflow: 'hidden',
-          }}
-        >
-          <div className="w-[300px] h-full p-3 pl-3 pr-1 animate-fade-in">
-            <TelemetryPanel telemetry={telemetry} />
-          </div>
-        </div>
-
-        {/* Sidebar Toggle */}
-        <button
-          id="sidebar-toggle"
-          onClick={() => setSidebarOpen(!sidebarOpen)}
-          className="absolute top-1/2 z-20 cursor-pointer"
-          style={{
-            left: sidebarOpen ? '298px' : '4px',
-            transform: 'translateY(-50%)',
-            transition: 'left 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-          }}
-        >
-          <div
-            className="flex items-center justify-center"
-            style={{
-              width: '20px',
-              height: '40px',
-              borderRadius: '0 6px 6px 0',
-              background: 'hsla(220, 20%, 14%, 0.6)',
-              border: '1px solid hsla(220, 20%, 24%, 0.4)',
-              borderLeft: 'none',
-              backdropFilter: 'blur(8px)',
-            }}
-          >
-            <svg
-              width="10"
-              height="10"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              style={{
-                color: 'hsl(220, 15%, 55%)',
-                transform: sidebarOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                transition: 'transform 0.3s ease',
-              }}
-            >
-              <polyline points="9 18 15 12 9 6"></polyline>
-            </svg>
-          </div>
-        </button>
-
-        {/* 3D Viewport */}
-        <div className="flex-1 h-full relative">
-          <ErrorBoundary>
-            <Suspense fallback={<SceneLoader />}>
-              <SpaceScene telemetry={telemetry} />
-            </Suspense>
-          </ErrorBoundary>
-
-          {/* Viewport overlay info */}
-          <div className="absolute bottom-4 left-4 z-10 flex items-center gap-3 pointer-events-none">
-            <div
-              className="px-3 py-1.5 rounded-full text-xs font-medium"
-              style={{
-                background: 'hsla(0, 0%, 0%, 0.4)',
-                backdropFilter: 'blur(8px)',
-                border: '1px solid hsla(220, 20%, 24%, 0.3)',
-                color: 'hsl(220, 15%, 55%)',
-              }}
-            >
-              Drag to orbit • Scroll to zoom • Right-click to pan
-            </div>
-          </div>
-
-          {/* Mission phase overlay */}
-          {telemetry && (
-            <div className="absolute top-4 left-1/2 z-10 pointer-events-none" style={{ transform: 'translateX(-50%)' }}>
-              <div
-                className="px-5 py-2 rounded-full flex items-center gap-3"
-                style={{
-                  background: 'hsla(0, 0%, 0%, 0.4)',
-                  backdropFilter: 'blur(8px)',
-                  border: '1px solid hsla(220, 20%, 24%, 0.3)',
-                }}
-              >
-                <div
-                  className="w-1.5 h-1.5 rounded-full animate-pulse-glow"
-                  style={{ background: 'hsl(213, 60%, 50%)' }}
-                />
-                <span className="text-xs font-medium" style={{ color: 'hsla(210, 20%, 92%, 0.8)' }}>
-                  {telemetry.phase}
-                </span>
-              </div>
-            </div>
-          )}
-        </div>
+    <div className="w-full h-full overflow-hidden relative" style={{ background: '#000', userSelect: 'none' }}>
+      
+      {/* 3D Viewport (Full Screen) */}
+      <div className="absolute inset-0 z-0">
+        <ErrorBoundary>
+          <Suspense fallback={<SceneLoader />}>
+            <SpaceScene telemetry={telemetry} />
+          </Suspense>
+        </ErrorBoundary>
       </div>
 
-      {/* YouTube Live Broadcast Panel */}
-      <LiveBroadcast />
+      {/* UI Overlay */}
+      <div className="absolute inset-0 z-10 pointer-events-none flex flex-col justify-between p-8">
+        
+        {/* Top Region */}
+        <div className="flex justify-between items-start w-full">
+          {/* Logo */}
+          <div className="tracking-[0.4em] text-3xl font-light text-white ml-2 pt-2">
+            ARTEMIS II
+          </div>
+          {/* Help Icon */}
+          <div className="w-8 h-8 rounded-full border border-white/30 flex items-center justify-center text-white/70 text-sm cursor-pointer hover:border-white/80 transition pointer-events-auto">
+            ?
+          </div>
+        </div>
+
+        {/* Bottom Region */}
+        <div className="flex justify-between items-end w-full relative h-40">
+          
+          {/* Bottom Left: Mission View */}
+          <div className="flex flex-col items-center gap-3 ml-4 pointer-events-auto cursor-pointer hover:opacity-80 transition group">
+            <div className="w-16 h-16 rounded-full border border-white/30 flex items-center justify-center relative bg-black/20 backdrop-blur-sm">
+              {/* Fake Orion Icon using simple CSS */}
+              <div className="w-6 h-6 rounded-full bg-white/20 absolute"></div>
+              <div className="w-2 h-2 rounded-full bg-white absolute z-10"></div>
+              {/* Arc visual */}
+              <div className="absolute inset-0 rounded-full border-b-2 border-l-2 border-white/60 transform rotate-45 group-hover:rotate-90 transition duration-500"></div>
+            </div>
+            <div className="text-[9px] uppercase tracking-[0.15em] font-bold text-center text-white/90 leading-tight">
+              MISSION<br/>VIEW
+            </div>
+          </div>
+
+          {/* Bottom Center Dials */}
+          <div className="absolute left-1/2 transform -translate-x-1/2 bottom-0 flex items-end gap-6 h-auto">
+            
+            {/* 1. MET */}
+            <DashboardDial 
+              label="MISSION\nELAPSED TIME" 
+              unit="D:H:M:S" 
+              value={formatMET(met)} 
+              progress={metProg} 
+              isTime={true}
+            />
+
+            {/* 2. VELOCITY */}
+            <DashboardDial 
+              label="VELOCITY" 
+              unit="MPH" 
+              value={telemetry ? formatNumber(telemetry.velocity) : '0'} 
+              progress={velProg}
+            />
+
+            {/* 3. DISTANCE FROM EARTH */}
+            {telemetry && (
+              <DashboardDial 
+                label="DISTANCE\nFROM EARTH" 
+                unit="MILES" 
+                value={formatNumber(telemetry.distanceFromEarth)} 
+                progress={earthProg}
+              />
+            )}
+
+            {/* 4. DISTANCE TO MOON */}
+            {telemetry && (
+              <DashboardDial 
+                label="DISTANCE\nTO MOON" 
+                unit="MILES" 
+                value={formatNumber(telemetry.distanceFromMoon)} 
+                progress={moonProg}
+              />
+            )}
+
+          </div>
+
+          {/* Bottom Right: Camera / Broadcast */}
+          <div className="pointer-events-auto mr-4">
+            <LiveBroadcast />
+          </div>
+
+        </div>
+
+      </div>
+
     </div>
   )
 }

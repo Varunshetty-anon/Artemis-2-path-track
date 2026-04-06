@@ -121,7 +121,7 @@ function Moon() {
   })
 
   return (
-    <group position={[50, 36, 4]}>
+    <group position={[50, 0, 0]}>
       <mesh ref={meshRef}>
         <sphereGeometry args={[0.8, 32, 32]} />
         {moonMap ? (
@@ -300,7 +300,13 @@ function SceneContent({ telemetry }: SpaceSceneProps) {
 
       {/* Moon */}
       <Moon />
-      <Label position={[50, 34, 4]} text="MOON" size={2} />
+      <Label position={[50, -2, 0]} text="MOON" size={2} />
+
+      {/* Moon Orbit Ring */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[49.8, 50.2, 128]} />
+        <meshBasicMaterial color="#ffffff" transparent opacity={0.05} side={THREE.DoubleSide} />
+      </mesh>
 
       {/* Trajectory Path */}
       <TrajectoryPath currentProgress={progress} />
