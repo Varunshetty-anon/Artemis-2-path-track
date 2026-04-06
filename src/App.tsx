@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, Suspense, useRef } from 'react'
+import { useState, useEffect, useCallback, Suspense } from 'react'
 import SpaceScene from './components/SpaceScene'
 import LiveBroadcast from './components/LiveBroadcast'
 import ErrorBoundary from './components/ErrorBoundary'
