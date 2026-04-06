@@ -5,13 +5,13 @@ import ErrorBoundary from './components/ErrorBoundary'
 import { getTelemetry, getCurrentMET } from './services/telemetry'
 import type { TelemetryData } from './services/telemetry'
 
-// Helper for formatting
+export type CameraMode = 'TRAJECTORY' | 'SPACECRAFT'
+
 function formatMET(seconds: number): string {
   const days = Math.floor(seconds / 86400)
   const hrs = Math.floor((seconds % 86400) / 3600)
   const mins = Math.floor((seconds % 3600) / 60)
   const secs = Math.floor(seconds % 60)
-  // Ensure exactly D:H:M format or similar to fit the screenshot. We'll show DD:HH:MM:SS
   return `${String(days).padStart(2, '0')}:${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
 }
 
@@ -19,7 +19,7 @@ function formatNumber(num: number): string {
   return Math.round(num).toLocaleString('en-US')
 }
 
-// Circular progress dial component
+// Minimalist SpaceX-style dial
 function DashboardDial({ label, unit, value, progress, isTime = false }: { label: string, unit: string, value: string, progress: number, isTime?: boolean }) {
   const radius = 38
   const circumference = 2 * Math.PI * radius
@@ -30,37 +30,37 @@ function DashboardDial({ label, unit, value, progress, isTime = false }: { label
       {/* Dial Graphic */}
       <div className="relative w-24 h-24 flex items-center justify-center">
         <svg className="w-full h-full transform -rotate-90 pointer-events-none" viewBox="0 0 100 100">
-          {/* Background circle */}
+          {/* Background circle - thin and understated */}
           <circle
             cx="50"
             cy="50"
             r={radius}
             fill="none"
-            stroke="hsla(0, 0%, 100%, 0.1)"
-            strokeWidth="2"
+            stroke="hsla(0, 0%, 100%, 0.2)"
+            strokeWidth="1.5"
           />
-          {/* Progress arc */}
+          {/* Progress arc - stark white */}
           <circle
             cx="50"
             cy="50"
             r={radius}
             fill="none"
-            stroke="hsla(190, 60%, 65%, 0.8)"
-            strokeWidth="3"
-            strokeLinecap="round"
+            stroke="#ffffff"
+            strokeWidth="2.5"
+            strokeLinecap="square"
             strokeDasharray={circumference}
             strokeDashoffset={strokeDashoffset}
             className="transition-all duration-1000 ease-out"
           />
         </svg>
         
-        {/* Value inside dial */}
+        {/* Value inside dial - sans-serif, no glow */}
         <div className="absolute flex flex-col items-center justify-center text-center">
-          <span className={`text-[15px] font-medium tracking-wide string text-white ${isTime ? 'font-mono' : ''}`} style={{ textShadow: '0 0 8px rgba(255,255,255,0.4)' }}>
+          <span className={`text-[16px] font-bold tracking-normal text-white ${isTime ? 'font-mono' : ''}`}>
             {value}
           </span>
           {unit && (
-            <span className="text-[9px] uppercase tracking-[0.15em] text-white/70 mt-0.5">
+            <span className="text-[10px] uppercase font-semibold text-white/60 mt-0.5">
               {unit}
             </span>
           )}
@@ -68,7 +68,7 @@ function DashboardDial({ label, unit, value, progress, isTime = false }: { label
       </div>
       
       {/* Dial Label */}
-      <span className="text-[9px] font-bold text-center uppercase tracking-[0.15em] text-white/90 leading-tight mt-3">
+      <span className="text-[10px] font-bold text-center uppercase tracking-widest text-white/90 mt-2 leading-tight">
         {label.split('\\n').map((line, i) => (
           <span key={i} className="block">{line}</span>
         ))}
@@ -77,14 +77,11 @@ function DashboardDial({ label, unit, value, progress, isTime = false }: { label
   )
 }
 
-
-
-// Loading component for 3D scene
 function SceneLoader() {
   return (
-    <div className="w-full h-full flex flex-col items-center justify-center" style={{ background: '#000' }}>
-      <div className="w-12 h-12 rounded-full border border-white/20 border-t-white/80 animate-spin mb-4" />
-      <span className="text-white/60 text-xs tracking-widest uppercase">Initializing Interface</span>
+    <div className="w-full h-full flex flex-col items-center justify-center bg-black">
+      <div className="w-8 h-8 rounded-full border-2 border-white/20 border-t-white animate-spin mb-4" />
+      <span className="text-white text-xs tracking-[0.2em] uppercase font-bold">Connecting</span>
     </div>
   )
 }
@@ -92,6 +89,7 @@ function SceneLoader() {
 export default function App() {
   const [telemetry, setTelemetry] = useState<TelemetryData | null>(null)
   const [met, setMet] = useState(getCurrentMET())
+  const [cameraMode, setCameraMode] = useState<CameraMode>('SPACECRAFT')
 
   const fetchTelemetry = useCallback(async () => {
     try {
@@ -113,21 +111,23 @@ export default function App() {
     return () => clearInterval(interval)
   }, [])
 
-  // Calculate generic progress values for the dials (0 to 1)
-  // Distance from Earth max ~250k, Moon max ~250k
   const earthProg = telemetry ? Math.min(telemetry.distanceFromEarth / 260000, 1) : 0
   const moonProg = telemetry ? Math.min(telemetry.distanceFromMoon / 260000, 1) : 0
   const velProg = telemetry ? Math.min(telemetry.velocity / 25000, 1) : 0
   const metProg = Math.min(met / 864000, 1)
 
+  const toggleCamera = () => {
+    setCameraMode(prev => prev === 'TRAJECTORY' ? 'SPACECRAFT' : 'TRAJECTORY')
+  }
+
   return (
-    <div className="w-full h-full overflow-hidden relative" style={{ background: '#000', userSelect: 'none' }}>
+    <div className="w-full h-full overflow-hidden relative bg-black select-none font-sans">
       
-      {/* 3D Viewport (Full Screen) */}
+      {/* 3D Viewport */}
       <div className="absolute inset-0 z-0">
         <ErrorBoundary>
           <Suspense fallback={<SceneLoader />}>
-            <SpaceScene telemetry={telemetry} />
+            <SpaceScene telemetry={telemetry} cameraMode={cameraMode} />
           </Suspense>
         </ErrorBoundary>
       </div>
@@ -137,37 +137,33 @@ export default function App() {
         
         {/* Top Region */}
         <div className="flex justify-between items-start w-full">
-          {/* Logo */}
-          <div className="tracking-[0.4em] text-3xl font-light text-white ml-2 pt-2">
-            ARTEMIS II
-          </div>
-          {/* Help Icon */}
-          <div className="w-8 h-8 rounded-full border border-white/30 flex items-center justify-center text-white/70 text-sm cursor-pointer hover:border-white/80 transition pointer-events-auto">
-            ?
+          {/* Logo - SpaceX Style Wide Tracking */}
+          <div className="tracking-[0.5em] text-3xl font-semibold text-white mt-2 ml-4">
+            A R T E M I S   I I
           </div>
         </div>
 
         {/* Bottom Region */}
-        <div className="flex justify-between items-end w-full relative h-40">
+        <div className="flex justify-between items-end w-full relative h-32">
           
-          {/* Bottom Left: Mission View */}
-          <div className="flex flex-col items-center gap-3 ml-4 pointer-events-auto cursor-pointer hover:opacity-80 transition group">
-            <div className="w-16 h-16 rounded-full border border-white/30 flex items-center justify-center relative bg-black/20 backdrop-blur-sm">
-              {/* Fake Orion Icon using simple CSS */}
-              <div className="w-6 h-6 rounded-full bg-white/20 absolute"></div>
-              <div className="w-2 h-2 rounded-full bg-white absolute z-10"></div>
-              {/* Arc visual */}
-              <div className="absolute inset-0 rounded-full border-b-2 border-l-2 border-white/60 transform rotate-45 group-hover:rotate-90 transition duration-500"></div>
+          {/* Bottom Left: Mission View Toggle */}
+          <div 
+            onClick={toggleCamera}
+            className="flex flex-col items-center gap-2 ml-4 pointer-events-auto cursor-pointer opacity-90 hover:opacity-100 transition"
+          >
+            <div className="w-16 h-16 rounded-full border-2 border-white/40 flex items-center justify-center relative bg-black/40">
+              {/* Simple dot or arc indicating current mode */}
+              <div className={`w-3 h-3 rounded-full bg-white transition-all duration-300 ${cameraMode === 'SPACECRAFT' ? 'scale-150' : 'translate-y-2'}`} />
+              <div className="absolute top-2 w-1 h-1 bg-white/80 rounded-full" />
             </div>
-            <div className="text-[9px] uppercase tracking-[0.15em] font-bold text-center text-white/90 leading-tight">
+            <div className="text-[10px] uppercase tracking-widest font-bold text-center text-white leading-tight">
               MISSION<br/>VIEW
             </div>
           </div>
 
           {/* Bottom Center Dials */}
-          <div className="absolute left-1/2 transform -translate-x-1/2 bottom-0 flex items-end gap-6 h-auto">
+          <div className="absolute left-1/2 transform -translate-x-1/2 bottom-0 flex items-end gap-2 sm:gap-6">
             
-            {/* 1. MET */}
             <DashboardDial 
               label="MISSION\nELAPSED TIME" 
               unit="D:H:M:S" 
@@ -176,7 +172,6 @@ export default function App() {
               isTime={true}
             />
 
-            {/* 2. VELOCITY */}
             <DashboardDial 
               label="VELOCITY" 
               unit="MPH" 
@@ -184,7 +179,6 @@ export default function App() {
               progress={velProg}
             />
 
-            {/* 3. DISTANCE FROM EARTH */}
             {telemetry && (
               <DashboardDial 
                 label="DISTANCE\nFROM EARTH" 
@@ -194,7 +188,6 @@ export default function App() {
               />
             )}
 
-            {/* 4. DISTANCE TO MOON */}
             {telemetry && (
               <DashboardDial 
                 label="DISTANCE\nTO MOON" 
@@ -206,7 +199,7 @@ export default function App() {
 
           </div>
 
-          {/* Bottom Right: Camera / Broadcast */}
+          {/* Bottom Right: Live Broadcast */}
           <div className="pointer-events-auto mr-4">
             <LiveBroadcast />
           </div>

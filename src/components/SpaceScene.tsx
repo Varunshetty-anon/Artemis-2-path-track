@@ -5,26 +5,25 @@ import * as THREE from 'three'
 import OrionModel from './OrionModel'
 import TrajectoryPath from './TrajectoryPath'
 import type { TelemetryData } from '../services/telemetry'
+import type { CameraMode } from '../App'
 
 // ── Earth Component ────────────────────────────
 function Earth() {
   const meshRef = useRef<THREE.Mesh>(null)
   const cloudsRef = useRef<THREE.Mesh>(null)
   const [dayMap, setDayMap] = useState<THREE.Texture | null>(null)
+  const [cloudMap, setCloudMap] = useState<THREE.Texture | null>(null)
 
   useEffect(() => {
     const loader = new THREE.TextureLoader()
-    loader.setCrossOrigin('anonymous')
-    loader.load(
-      'https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg',
-      (texture) => {
-        texture.colorSpace = THREE.SRGBColorSpace
-        texture.anisotropy = 4
-        setDayMap(texture)
-      },
-      undefined,
-      () => { /* fallback color will render */ }
-    )
+    loader.load('/earth.jpg', (texture) => {
+      texture.colorSpace = THREE.SRGBColorSpace
+      texture.anisotropy = 8
+      setDayMap(texture)
+    })
+    loader.load('/clouds.png', (texture) => {
+      setCloudMap(texture)
+    })
   }, [])
 
   useFrame((_, delta) => {
@@ -40,8 +39,8 @@ function Earth() {
         {dayMap ? (
           <meshStandardMaterial
             map={dayMap}
-            roughness={0.75}
-            metalness={0.05}
+            roughness={0.8}
+            metalness={0.1}
           />
         ) : (
           <meshStandardMaterial color="#1a4a7a" roughness={0.7} metalness={0.15} />
@@ -49,25 +48,28 @@ function Earth() {
       </mesh>
 
       {/* Cloud layer */}
-      <mesh ref={cloudsRef}>
-        <sphereGeometry args={[2.03, 40, 40]} />
-        <meshStandardMaterial
-          color="#ffffff"
-          transparent
-          opacity={0.06}
-          depthWrite={false}
-        />
-      </mesh>
+      {cloudMap && (
+        <mesh ref={cloudsRef}>
+          <sphereGeometry args={[2.02, 64, 64]} />
+          <meshStandardMaterial
+            map={cloudMap}
+            transparent
+            opacity={0.8}
+            depthWrite={false}
+            alphaMap={cloudMap}
+          />
+        </mesh>
+      )}
 
-      {/* Atmosphere glow (inner rim) */}
+      {/* Atmosphere glow (outer edge) */}
       <mesh>
-        <sphereGeometry args={[2.12, 48, 48]} />
+        <sphereGeometry args={[2.08, 48, 48]} />
         <shaderMaterial
           transparent
           depthWrite={false}
           side={THREE.BackSide}
           uniforms={{
-            glowColor: { value: new THREE.Color(0.25, 0.5, 1.0) },
+            glowColor: { value: new THREE.Color(0.2, 0.4, 0.8) },
             viewVector: { value: new THREE.Vector3() },
           }}
           vertexShader={`
@@ -85,9 +87,9 @@ function Earth() {
             varying vec3 vViewDir;
             uniform vec3 glowColor;
             void main() {
-              float intensity = pow(0.65 - dot(vNormal, vViewDir), 3.5);
+              float intensity = pow(0.6 - dot(vNormal, vViewDir), 4.0);
               intensity = clamp(intensity, 0.0, 1.0);
-              gl_FragColor = vec4(glowColor, intensity * 0.6);
+              gl_FragColor = vec4(glowColor, intensity * 0.7);
             }
           `}
         />
@@ -103,17 +105,10 @@ function Moon() {
 
   useEffect(() => {
     const loader = new THREE.TextureLoader()
-    loader.setCrossOrigin('anonymous')
-    // Use a reliable CDN for moon texture
-    loader.load(
-      'https://unpkg.com/three-globe/example/img/lunar-surface.jpg',
-      (texture) => {
-        texture.colorSpace = THREE.SRGBColorSpace
-        setMoonMap(texture)
-      },
-      undefined,
-      () => { /* fallback color */ }
-    )
+    loader.load('/moon.jpg', (texture) => {
+      texture.colorSpace = THREE.SRGBColorSpace
+      setMoonMap(texture)
+    })
   }, [])
 
   useFrame((_, delta) => {
@@ -123,54 +118,39 @@ function Moon() {
   return (
     <group position={[50, 0, 0]}>
       <mesh ref={meshRef}>
-        <sphereGeometry args={[0.8, 32, 32]} />
+        <sphereGeometry args={[0.8, 64, 64]} />
         {moonMap ? (
-          <meshStandardMaterial map={moonMap} roughness={0.95} metalness={0.02} />
+          <meshStandardMaterial map={moonMap} roughness={0.9} metalness={0.0} />
         ) : (
-          <meshStandardMaterial color="#999999" roughness={0.95} metalness={0.02} />
+          <meshStandardMaterial color="#888888" roughness={0.9} metalness={0.0} />
         )}
-      </mesh>
-      {/* Subtle moon glow */}
-      <mesh>
-        <sphereGeometry args={[0.95, 24, 24]} />
-        <meshBasicMaterial color="#aaaacc" transparent opacity={0.03} side={THREE.BackSide} />
       </mesh>
     </group>
   )
 }
 
-// ── Star Field (procedural, lightweight) ───────
+// ── Star Field (SpaceX styling) ───────
 function StarField() {
   const starsRef = useRef<THREE.Points>(null)
 
   const geometry = useMemo(() => {
-    const count = 15000
+    const count = 10000
     const pos = new Float32Array(count * 3)
     const col = new Float32Array(count * 3)
     for (let i = 0; i < count; i++) {
       const i3 = i * 3
       const theta = Math.random() * Math.PI * 2
       const phi = Math.acos(2 * Math.random() - 1)
-      const r = 200 + Math.random() * 300
+      const r = 300 + Math.random() * 400
       pos[i3] = r * Math.sin(phi) * Math.cos(theta)
       pos[i3 + 1] = r * Math.sin(phi) * Math.sin(theta)
       pos[i3 + 2] = r * Math.cos(phi)
 
-      const brightness = 0.35 + Math.random() * 0.65
-      const temp = Math.random()
-      if (temp < 0.15) {
-        col[i3] = brightness * 0.8
-        col[i3 + 1] = brightness * 0.85
-        col[i3 + 2] = brightness
-      } else if (temp < 0.25) {
-        col[i3] = brightness
-        col[i3 + 1] = brightness * 0.85
-        col[i3 + 2] = brightness * 0.5
-      } else {
-        col[i3] = brightness * 0.95
-        col[i3 + 1] = brightness * 0.95
-        col[i3 + 2] = brightness
-      }
+      // Stark white starfield
+      const brightness = 0.5 + Math.random() * 0.5
+      col[i3] = brightness
+      col[i3 + 1] = brightness
+      col[i3 + 2] = brightness
     }
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
@@ -180,10 +160,10 @@ function StarField() {
 
   const material = useMemo(() => {
     return new THREE.PointsMaterial({
-      size: 0.4,
+      size: 0.8,
       vertexColors: true,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.8,
       sizeAttenuation: true,
       depthWrite: false,
     })
@@ -191,61 +171,78 @@ function StarField() {
 
   useFrame((_, delta) => {
     if (starsRef.current) {
-      starsRef.current.rotation.y += delta * 0.001
+      starsRef.current.rotation.y += delta * 0.0005
     }
   })
 
   return <points ref={starsRef} geometry={geometry} material={material} />
 }
 
-// ── Label Component ────────────────────────────
-function Label({ position, text, size = 3 }: { position: [number, number, number]; text: string; size?: number }) {
-  const texture = useMemo(() => {
-    const canvas = document.createElement('canvas')
-    canvas.width = 256
-    canvas.height = 64
-    const ctx = canvas.getContext('2d')!
-    ctx.clearRect(0, 0, 256, 64)
-    ctx.font = '500 22px "Geist Sans", Inter, system-ui, sans-serif'
-    ctx.fillStyle = 'rgba(180, 195, 215, 0.55)'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(text, 128, 32)
-    const tex = new THREE.CanvasTexture(canvas)
-    tex.needsUpdate = true
-    return tex
-  }, [text])
-
-  return (
-    <sprite position={position} scale={[size, size * 0.25, 1]}>
-      <spriteMaterial map={texture} transparent depthWrite={false} />
-    </sprite>
-  )
-}
-
 // ── Camera Controller ──────────────────────────
-function CameraSetup({ targetPosition }: { targetPosition: [number, number, number] }) {
+function CameraSetup({ 
+  cameraMode, 
+  telemetry 
+}: { 
+  cameraMode: CameraMode, 
+  telemetry: TelemetryData | null 
+}) {
   const { camera } = useThree()
-  const initialized = useRef(false)
+  const controlsRef = useRef<any>(null)
+  
+  useFrame(() => {
+    if (!telemetry) return
 
-  useEffect(() => {
-    if (!initialized.current) {
-      // Set initial camera to show the scene well
-      camera.position.set(20, 15, 35)
-      camera.lookAt(targetPosition[0] * 0.5, targetPosition[1] * 0.5, targetPosition[2] * 0.5)
-      initialized.current = true
+    if (cameraMode === 'SPACECRAFT') {
+      // High-drama SpaceX POV: Selfie stick angle
+      const orionPos = new THREE.Vector3(telemetry.position.x, telemetry.position.y, telemetry.position.z)
+      
+      // Vector representing direction towards the moon for dramatic framing
+      const dirToMoon = new THREE.Vector3(50, 0, 0).sub(orionPos).normalize()
+      if(dirToMoon.length() < 0.1) dirToMoon.set(1, 0, 0)
+      
+      // We want to be slightly in front and off to the right (over the shoulder/solar panel)
+      // and looking BACK at the spacecraft, framing the Moon or Earth in the background
+      // Actually, if we want to mimic the reference: Looking at the back of Orion, Moon in background
+      const camOffset = dirToMoon.clone().multiplyScalar(-1.5).add(new THREE.Vector3(0.5, 0.3, 0.8))
+      const targetCamPos = orionPos.clone().add(camOffset)
+
+      camera.position.lerp(targetCamPos, 0.1) // Faster lerp to avoid lag
+      
+      if (controlsRef.current) {
+        // Look directly at Orion's nose/body center, which lets the moon bleed into the background naturally
+        const lookTarget = orionPos.clone().add(dirToMoon.multiplyScalar(2))
+        controlsRef.current.target.lerp(lookTarget, 0.1)
+      }
+    } else {
+      // TRAJECTORY MODE
+      const targetCamPos = new THREE.Vector3(25, 30, 45)
+      camera.position.lerp(targetCamPos, 0.05)
+      
+      if (controlsRef.current) {
+        const lookTarget = new THREE.Vector3(25, 0, 0)
+        controlsRef.current.target.lerp(lookTarget, 0.05)
+      }
     }
-  }, [camera, targetPosition])
+  })
 
-  return null
+  return <OrbitControls 
+    ref={controlsRef}
+    enableDamping
+    dampingFactor={0.05}
+    minDistance={1.0} // Ensure camera can never clip inside objects
+    maxDistance={300}
+    enableRotate={cameraMode === 'TRAJECTORY'}
+    enablePan={cameraMode === 'TRAJECTORY'}
+  />
 }
 
 // ── Main Scene ─────────────────────────────────
 interface SpaceSceneProps {
   telemetry: TelemetryData | null
+  cameraMode: CameraMode
 }
 
-function SceneContent({ telemetry }: SpaceSceneProps) {
+function SceneContent({ telemetry, cameraMode }: SpaceSceneProps) {
   const progress = telemetry
     ? Math.min(telemetry.missionElapsedTime / 864000, 1)
     : 0
@@ -254,110 +251,76 @@ function SceneContent({ telemetry }: SpaceSceneProps) {
     ? [telemetry.position.x, telemetry.position.y, telemetry.position.z]
     : [0, 0, 0]
 
-  // Compute midpoint for orbit controls target
-  const lookTarget = useMemo((): [number, number, number] => {
-    if (!telemetry) return [0, 0, 0]
-    return [
-      telemetry.position.x * 0.3,
-      telemetry.position.y * 0.3,
-      telemetry.position.z * 0.3,
-    ]
-  }, [telemetry])
-
   return (
     <>
       {/* Background */}
-      <color attach="background" args={['#050810']} />
-      <fog attach="fog" args={['#050810', 150, 500]} />
+      <color attach="background" args={['#020408']} />
 
-      {/* Camera setup */}
-      <CameraSetup targetPosition={orionPosition} />
+      {/* Camera logic */}
+      <CameraSetup cameraMode={cameraMode} telemetry={telemetry} />
 
-      {/* Lighting */}
-      <ambientLight intensity={0.15} />
+      {/* SpaceX Style Stark Lighting: intense directional sun */}
+      <ambientLight intensity={0.03} />
       <directionalLight
-        position={[80, 40, 60]}
-        intensity={2.2}
-        color="#fff8ee"
+        position={[100, 20, -50]}
+        intensity={4.5}
+        color="#ffffff"
       />
+      {/* Subtle fill light for spacecraft */}
       <directionalLight
-        position={[-40, -20, -40]}
-        intensity={0.15}
-        color="#334466"
-      />
-      <hemisphereLight
-        color="#223355"
-        groundColor="#0a0a14"
-        intensity={0.1}
+        position={[-40, -20, 50]}
+        intensity={0.2}
+        color="#8ab4f8"
       />
 
       {/* Stars */}
       <StarField />
 
-      {/* Earth */}
+      {/* Earth & Moon */}
       <Earth />
-      <Label position={[0, -3.2, 0]} text="EARTH" size={3.5} />
-
-      {/* Moon */}
       <Moon />
-      <Label position={[50, -2, 0]} text="MOON" size={2} />
 
       {/* Moon Orbit Ring */}
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[49.8, 50.2, 128]} />
-        <meshBasicMaterial color="#ffffff" transparent opacity={0.05} side={THREE.DoubleSide} />
+        <ringGeometry args={[49.9, 50.1, 128]} />
+        <meshBasicMaterial color="#ffffff" transparent opacity={0.03} side={THREE.DoubleSide} />
       </mesh>
 
-      {/* Trajectory Path */}
-      <TrajectoryPath currentProgress={progress} />
+      {/* Trajectory Path - Only visible heavily in TRAJECTORY mode */}
+      <group visible={cameraMode === 'TRAJECTORY'}>
+        <TrajectoryPath currentProgress={progress} />
+      </group>
 
       {/* Orion Spacecraft */}
-      <OrionModel position={orionPosition} />
-      <Label 
-        position={[orionPosition[0], orionPosition[1] - 1.5, orionPosition[2]]} 
-        text="ORION" 
-        size={2} 
-      />
+      <OrionModel position={orionPosition} cameraMode={cameraMode} />
 
-      {/* Orbit Controls */}
-      <OrbitControls
-        enableDamping
-        dampingFactor={0.06}
-        minDistance={3}
-        maxDistance={200}
-        enablePan
-        panSpeed={0.4}
-        rotateSpeed={0.4}
-        zoomSpeed={0.7}
-        target={lookTarget}
-      />
     </>
   )
 }
 
-export default function SpaceScene({ telemetry }: SpaceSceneProps) {
+export default function SpaceScene({ telemetry, cameraMode }: SpaceSceneProps) {
   return (
     <Canvas
       camera={{
-        position: [20, 15, 35],
-        fov: 50,
-        near: 0.1,
-        far: 800,
+        position: [25, 30, 45],
+        fov: 45,
+        near: 0.05,
+        far: 1000,
       }}
       gl={{
         antialias: true,
         alpha: false,
-        powerPreference: 'default',
-        failIfMajorPerformanceCaveat: false,
+        powerPreference: 'high-performance',
       }}
       style={{ width: '100%', height: '100%' }}
-      dpr={[1, 1.5]}
+      dpr={[1, 2]} // Better resolution for textures
       onCreated={({ gl }) => {
+        // High fidelity color rendering
         gl.toneMapping = THREE.ACESFilmicToneMapping
-        gl.toneMappingExposure = 1.1
+        gl.toneMappingExposure = 1.0
       }}
     >
-      <SceneContent telemetry={telemetry} />
+      <SceneContent telemetry={telemetry} cameraMode={cameraMode} />
     </Canvas>
   )
 }
