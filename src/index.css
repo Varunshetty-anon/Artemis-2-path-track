@@ -1,0 +1,193 @@
+@import "tailwindcss";
+@import "@fontsource/geist-sans/400.css";
+@import "@fontsource/geist-sans/500.css";
+@import "@fontsource/geist-sans/600.css";
+@import "@fontsource/geist-sans/700.css";
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+
+@theme {
+  --color-background: hsl(222 47% 4%);
+  --color-foreground: hsl(210 20% 92%);
+  --color-card: hsl(220 30% 8%);
+  --color-card-foreground: hsl(210 20% 92%);
+  --color-primary: hsl(213 60% 50%);
+  --color-primary-foreground: hsl(0 0% 100%);
+  --color-accent: hsl(213 40% 35%);
+  --color-muted: hsl(220 20% 14%);
+  --color-muted-foreground: hsl(220 15% 55%);
+  --color-border: hsl(220 20% 16%);
+  --color-success: hsl(142 50% 45%);
+  --color-warning: hsl(38 90% 55%);
+  --color-danger: hsl(0 70% 55%);
+
+  --font-sans: 'Geist Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+}
+
+/* ── Base ────────────────────────────────────── */
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ── Scrollbar ───────────────────────────────── */
+
+::-webkit-scrollbar {
+  width: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: hsl(220 20% 22%);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(220 20% 30%);
+}
+
+/* ── Glass Panel ─────────────────────────────── */
+
+.glass-panel {
+  background: hsla(220, 30%, 8%, 0.75);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid hsla(220, 20%, 24%, 0.5);
+  border-radius: 12px;
+  position: relative;
+  overflow: hidden;
+}
+
+.glass-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    180deg,
+    hsla(210, 20%, 92%, 0.08) 0%,
+    hsla(210, 20%, 92%, 0.02) 30%,
+    transparent 60%,
+    hsla(210, 20%, 92%, 0.02) 80%,
+    hsla(210, 20%, 92%, 0.06) 100%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* ── Utility Animations ──────────────────────── */
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pulseGlow {
+  0%, 100% { opacity: 0.6; }
+  50%      { opacity: 1; }
+}
+
+@keyframes slideInRight {
+  from { opacity: 0; transform: translateX(20px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes slideOutRight {
+  from { opacity: 1; transform: translateX(0); }
+  to   { opacity: 0; transform: translateX(20px); }
+}
+
+@keyframes livePulse {
+  0%, 100% { box-shadow: 0 0 0 0 hsla(0, 70%, 55%, 0.6); }
+  50%      { box-shadow: 0 0 0 4px hsla(0, 70%, 55%, 0); }
+}
+
+@keyframes countUp {
+  from { opacity: 0.5; filter: blur(2px); }
+  to   { opacity: 1; filter: blur(0); }
+}
+
+@keyframes orbit {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.5s ease-out forwards;
+}
+
+.animate-pulse-glow {
+  animation: pulseGlow 2s ease-in-out infinite;
+}
+
+.animate-slide-in-right {
+  animation: slideInRight 0.35s ease-out forwards;
+}
+
+.animate-slide-out-right {
+  animation: slideOutRight 0.3s ease-in forwards;
+}
+
+.animate-live-pulse {
+  animation: livePulse 1.5s ease-in-out infinite;
+}
+
+.animate-count-up {
+  animation: countUp 0.3s ease-out;
+}
+
+/* ── Telemetry value styling ─────────────────── */
+
+.telemetry-value {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+/* ── Smooth transitions ──────────────────────── */
+
+.transition-smooth {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ── Live badge ──────────────────────────────── */
+
+.live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  background: hsla(0, 70%, 55%, 0.15);
+  color: hsl(0, 70%, 65%);
+  border: 1px solid hsla(0, 70%, 55%, 0.25);
+}
+
+.live-badge .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: hsl(0, 70%, 55%);
+  animation: livePulse 1.5s ease-in-out infinite;
+}
